@@ -2,6 +2,12 @@
 
 All versions of Voxel, newest first.
 
+## 2.7.0 (2026-12-29)
+
+- Zoom in the preview for pictures, SVG, PDF, fonts and text: with the wheel, a pinch, keys or buttons, up to 1600%
+- Drag to move around, and double-click to switch between the whole picture and its actual size
+- Pinch on the touchpad to change the size of rows and thumbnails
+
 ## 2.6.1 (2026-12-29)
 
 - The Blender logo and the Python logo were replaced with icons drawn for Voxel, because they are trademarks and not free to use

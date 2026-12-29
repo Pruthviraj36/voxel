@@ -37,14 +37,14 @@ starts in a fraction of a second, and does everything with files that a desktop 
 
 You need a 64-bit PC (amd64) with Ubuntu 26.04, or another Debian-based system with glibc 2.43 or newer.
 
-**Step 1.** Download `voxel_2.6.1_amd64.deb` from the
+**Step 1.** Download `voxel_2.7.0_amd64.deb` from the
 [latest release](https://github.com/Pruthviraj36/voxel/releases/latest). With the GitHub command line tool:
 
-    gh release download v2.6.1 --repo Pruthviraj36/voxel --pattern '*.deb'
+    gh release download v2.7.0 --repo Pruthviraj36/voxel --pattern '*.deb'
 
 **Step 2.** Install it from the folder with the download. The `./` is important, because it tells `apt` that this is a file:
 
-    sudo apt install ./voxel_2.6.1_amd64.deb
+    sudo apt install ./voxel_2.7.0_amd64.deb
 
 **Step 3.** Open **Voxel** from the app menu, or run:
 
@@ -107,7 +107,8 @@ selection to the other side, and Shift+F6 moves it.
 
 ## 4. Views, sorting and filters
 
-**Three views:** the list (Ctrl+1), short columns (Ctrl+2) and thumbnails (Ctrl+3). Ctrl+Plus and Ctrl+Minus change the size.
+**Three views:** the list (Ctrl+1), short columns (Ctrl+2) and thumbnails (Ctrl+3). Ctrl+Plus and Ctrl+Minus change the size,
+and so do Ctrl with the mouse wheel and a pinch on the touchpad.
 
 The small arrow beside the view buttons opens the **Display Settings**:
 
@@ -240,6 +241,19 @@ Thumbnails and the details show pictures, videos, album art, fonts, SVG, PDF and
 
 **Quick preview (Space)** shows the file in a large window. Music and videos play there, with pause, position and mute.
 
+**Zoom in the preview** works for pictures, SVG, PDF, fonts and text:
+
+| To do this | Use |
+|---|---|
+| Zoom in and out | The mouse wheel, a pinch on the touchpad, the + and - keys, or the buttons below the picture |
+| Move around | Drag the picture, use two fingers on the touchpad, or Shift and the arrow keys |
+| See everything again | 0, or **Fit** |
+| See the actual size | 1, or **Actual Size**: one pixel of the picture is one pixel of the screen |
+| Switch between the two | Double-click the spot you want to see |
+
+The wheel zooms around the mouse pointer. Voxel loads the picture again with more detail when you zoom in, and pictures go up to
+1600% of their actual size. In text, hold Ctrl while you turn the wheel, because the wheel alone scrolls.
+
 **Image tools:** right-click one or more pictures > **Image**:
 
 - **Rotate Left, Rotate Right, Turn Upside Down, Mirror.** For JPEG photos, Voxel normally changes only the mark that says which
@@ -371,6 +385,7 @@ Open them with Ctrl+, or from the menu.
 |---|---|
 | Enter, Ctrl+Enter, Shift+Enter | Open, in a new tab, in a new window |
 | Space | Preview |
+| +, -, 0, 1 in the preview | Zoom in, zoom out, fit, actual size |
 | Backspace, Alt+Up | Parent folder |
 | Alt+Left, Alt+Right, Alt+Home | Back, forward, home folder |
 | Ctrl+L | Edit the path |

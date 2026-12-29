@@ -97,6 +97,28 @@ fn mouse(area: &gtk::DrawingArea, kind: gdk::EventType, (x, y): (f64, f64), butt
     }
 }
 
+/// Turns the wheel once, or presses a key.
+fn wheel_or_key(on: &impl IsA<gtk::Widget>, (x, y): (f64, f64), up: Option<bool>, key: u32, state: Mods) {
+    // SAFETY: the event is made for its type, owns its references, and is freed once.
+    unsafe {
+        let e = gdk::ffi::gdk_event_new(if up.is_some() { gdk::EventType::Scroll } else { gdk::EventType::KeyPress }.into_glib());
+        let window: *mut gdk::ffi::GdkWindow = on.window().unwrap().to_glib_full();
+        let seat = on.display().default_seat().unwrap();
+        let device = if up.is_some() { seat.pointer() } else { seat.keyboard() }.unwrap();
+        gdk::ffi::gdk_event_set_device(e, device.to_glib_none().0);
+        if let Some(up) = up {
+            let s = &mut (*e).scroll;
+            (s.window, s.x, s.y, s.state, s.send_event) = (window, x, y, state.bits(), 1);
+            s.direction = if up { gdk::ScrollDirection::Up } else { gdk::ScrollDirection::Down }.into_glib();
+        } else {
+            let k = &mut (*e).key;
+            (k.window, k.keyval, k.state, k.send_event) = (window, key, state.bits(), 1);
+        }
+        gtk::ffi::gtk_main_do_event(e);
+        gdk::ffi::gdk_event_free(e);
+    }
+}
+
 impl T {
     fn new() -> T {
         let n = COUNT.replace(COUNT.get() + 1);
@@ -1233,6 +1255,124 @@ fn movies_in_the_preview() {
     assert!(!seen.borrow()[2].0, "a broken film has no controls");
 }
 
+fn preview_zoom() {
+    use gdk::keys::constants as k;
+    let t = T::new();
+    // Thin lines and a red square in the middle, to see how sharp it is.
+    let pix = gtk::gdk_pixbuf::Pixbuf::new(gtk::gdk_pixbuf::Colorspace::Rgb, false, 8, 3000, 2000).unwrap();
+    pix.fill(0xffffffff);
+    for x in (0..3000).step_by(4) { pix.new_subpixbuf(x, 0, 2, 2000).fill(0x000000ff) }
+    pix.new_subpixbuf(1490, 990, 20, 20).fill(0xff0000ff);
+    pix.savev(t.p("big.png"), "png", &[]).unwrap();
+    pix.scale_simple(16, 16, gtk::gdk_pixbuf::InterpType::Nearest).unwrap().savev(t.p("tiny.png"), "png", &[]).unwrap();
+    fs::write(t.p("draw.svg"), "<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40'><circle cx='20' cy='20' r='18' fill='#e04040'/></svg>").unwrap();
+    t.shows(&["sub", "a.txt", "b.py", "big.png", "draw.svg", "tiny.png"]);
+    let done = Rc::new(std::cell::Cell::new(0));
+    let look = |name: &str, action: Box<dyn Fn(&gtk::Dialog, &dyn Fn() -> String, &dyn Fn(gdk::keys::Key, Mods))>| {
+        t.pick(&[name]);
+        let done = done.clone();
+        answer(move |d| {
+            pump(500);
+            let value = || all::<gtk::Label>(d).iter().filter(|l| l.is_mapped()).map(|l| l.text().to_string()).find(|l| l.ends_with('%')).unwrap_or_default();
+            let key = |key: gdk::keys::Key, state: Mods| { wheel_or_key(d, (0.0, 0.0), None, *key, state); pump(30) };
+            action(d, &value, &key);
+            done.set(done.get() + 1);
+            d.response(Cancel);
+        });
+        voxel::dialogs::quick_look(t.w.win.upcast_ref(), &t.w.pane().view);
+    };
+    look("big.png", Box::new(|d, value, key| {
+        assert_eq!(value(), "24%");
+        snap(d, "z_fit");
+        key(k::plus, Mods::empty());
+        assert_eq!(value(), "30%");
+        key(k::minus, Mods::empty());
+        assert_eq!(value(), "24%");
+        press(d, "Actual Size");
+        assert_eq!(value(), "100%");
+        pump(900);
+        snap(d, "z_full");
+        let area = all::<gtk::DrawingArea>(d).into_iter().find(|a| a.is_mapped() && a.allocated_width() > 700).unwrap();
+        // At the real size, all lines are there: two black pixels, two white ones.
+        let shot = || { pump(60); let w = area.window().unwrap(); w.pixbuf(0, 0, w.width(), w.height()).unwrap() };
+        let dark = |p: &gtk::gdk_pixbuf::Pixbuf, y: i32| (100..140).filter(|x| p.read_pixel_bytes()[(y * p.rowstride() + x * p.n_channels()) as usize] < 60).count();
+        assert_eq!(dark(&shot(), 20), 20, "it is not sharp");
+        let red = |p: &gtk::gdk_pixbuf::Pixbuf| (0..p.width()).find(|x| { let b = p.read_pixel_bytes(); let i = (240 * p.rowstride() + x * p.n_channels()) as usize; b[i] > 200 && b[i + 1] < 60 });
+        let before = red(&shot()).expect("the red square in the middle");
+        mouse(&area, gdk::EventType::ButtonPress, (400.0, 100.0), 1, Mods::empty());
+        mouse(&area, gdk::EventType::MotionNotify, (300.0, 100.0), 1, Mods::BUTTON1_MASK);
+        mouse(&area, gdk::EventType::ButtonRelease, (300.0, 100.0), 1, Mods::BUTTON1_MASK);
+        assert_eq!(red(&shot()), Some(before - 100), "it follows the hand");
+        key(k::Right, Mods::SHIFT_MASK);
+        assert_eq!(red(&shot()), Some(before - 180));
+        wheel_or_key(&area, (200.0, 100.0), Some(true), 0, Mods::empty());
+        assert_eq!(value(), "125%");
+        key(k::_0, Mods::empty());
+        assert_eq!(value(), "24%");
+        mouse(&area, gdk::EventType::DoubleButtonPress, (380.0, 240.0), 1, Mods::empty());
+        assert_eq!(value(), "100%");
+        // The next file, a drawing, starts whole again.
+        key(k::Down, Mods::empty());
+        pump(400);
+        assert!(all::<gtk::Label>(d).iter().any(|l| l.text().starts_with("draw.svg")));
+        assert!(all::<gtk::Button>(d).iter().all(|b| !b.is_mapped() || b.label().is_none_or(|l| l != "Actual Size")));
+    }));
+    look("tiny.png", Box::new(|d, value, key| {
+        assert_eq!(value(), "100%");
+        for _ in 0..30 { key(k::plus, Mods::empty()) }
+        assert_eq!(value(), "1600%");
+        snap(d, "z_tiny");
+    }));
+    look("draw.svg", Box::new(|d, value, key| {
+        assert_eq!(value(), "100%");
+        for _ in 0..7 { key(k::KP_Add, Mods::empty()) }
+        pump(500);
+        snap(d, "z_svg");
+        assert!(all::<gtk::Button>(d).iter().all(|b| !b.is_mapped() || b.label().is_none_or(|l| l != "Actual Size")));
+    }));
+    // A page with small text. Without pdftoppm there is only an icon, and nothing to zoom.
+    let text = "BT /F 8 Tf 60 800 Td (Small text in a page) Tj ET 60 780 100 1 re f";
+    fs::write(t.p("page.pdf"), format!("%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n\
+        3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R/Resources<</Font<</F<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>>>>>>>endobj\n\
+        4 0 obj<</Length {}>>stream\n{text}\nendstream endobj\ntrailer<</Root 1 0 R>>\n", text.len())).unwrap();
+    wait("page", || t.names().len() == 7);
+    look("page.pdf", Box::new(|d, value, key| {
+        if std::process::Command::new("pdftoppm").arg("-v").output().is_err() { return assert_eq!(value(), "") }
+        assert_eq!(value(), "100%");
+        for _ in 0..6 { key(k::plus, Mods::empty()) }
+        for _ in 0..9 { key(k::Up, Mods::SHIFT_MASK) }
+        for _ in 0..4 { key(k::Left, Mods::SHIFT_MASK) }
+        pump(1200);
+        snap(d, "z_pdf");
+        assert_eq!(value(), "381%");
+    }));
+    look("a.txt", Box::new(|d, value, key| {
+        let page = all::<gtk::TextView>(d).remove(0);
+        let high = || page.iter_location(&page.buffer().unwrap().start_iter()).height();
+        let before = high();
+        for _ in 0..4 { key(k::plus, Mods::empty()) }
+        assert_eq!(value(), "244%");
+        assert!(high() > before * 2, "{before} {}", high());
+        snap(d, "z_text");
+        wheel_or_key(&page, (10.0, 10.0), Some(false), 0, Mods::CONTROL_MASK);
+        assert_eq!(value(), "195%");
+        key(k::_0, Mods::empty());
+        assert_eq!((value().as_str(), high()), ("100%", before));
+    }));
+    look("sub", Box::new(|_, value, key| {
+        key(k::plus, Mods::empty());
+        assert_eq!(value(), "", "a folder has nothing to zoom");
+    }));
+    assert_eq!(done.get(), 6);
+    // In the list, Ctrl and the wheel change the size of the rows by one step.
+    let line = state(|s| s.line);
+    let area = t.w.pane().view.area.clone();
+    wheel_or_key(&area, (50.0, 50.0), Some(true), 0, Mods::CONTROL_MASK);
+    assert_eq!(state(|s| s.line), line + 2);
+    wheel_or_key(&area, (50.0, 50.0), Some(false), 0, Mods::CONTROL_MASK);
+    assert_eq!(state(|s| s.line), line);
+}
+
 fn archive_as_folder() {
     let t = T::new();
     let ok = std::process::Command::new("tar").current_dir(&t.d).args(["czf", "my pack.tar.gz", "a.txt", "sub"]).status().is_ok_and(|s| s.success());
@@ -1392,7 +1532,7 @@ fn picture_tools() {
     pix.fill(0x3060c0ff);
     pix.savev(t.p("p.png"), "png", &[]).unwrap();
     t.shows(&["sub", "a.txt", "b.py", "p.png"]);
-    let size = |n: &str| gtk::gdk_pixbuf::Pixbuf::from_file(t.p(n)).map(|p| (p.width(), p.height())).unwrap();
+    let size = |n: &str| gtk::gdk_pixbuf::Pixbuf::from_file(t.p(n)).map(|p| (p.width(), p.height())).unwrap_or_default(); // For a moment, the old file is gone and the new one is not there yet.
     t.pick(&["p.png"]);
     let m = t.w.menu(true);
     pump(150);
@@ -1546,7 +1686,7 @@ fn main() {
          previews_and_pictures large_folder_is_fast stars_labels_and_lists recent_files expandable_folders
          columns_and_folder_sizes equal_files tab_menu_and_keys dropping_with_alt requests_from_other_apps new_menus default_app top_bar dropping_text_and_dragging_rows
          views_per_folder terminal_panel folder_tree git_marks compare_folders
-         grouped_list saved_searches notes_and_actions compare_two_files job_queue movies_in_the_preview archive_as_folder administrator_window
+         grouped_list saved_searches notes_and_actions compare_two_files job_queue movies_in_the_preview preview_zoom archive_as_folder administrator_window
          light_theme folder_colours_and_icons picture_tools sending unfinished_copies search_everywhere);
     // The test files stay in target/tmp, which `cargo clean` removes.
     assert!(failed.is_empty(), "failed: {failed:?}");

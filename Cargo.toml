@@ -1,6 +1,6 @@
 [package]
 name = "voxel"
-version = "2.6.1"
+version = "2.7.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
 description = "Voxel, a fast file manager in the style of a 3D app"

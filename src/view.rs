@@ -614,6 +614,8 @@ pub struct View {
     glide: RefCell<Option<Glide>>,
     ticking: Cell<bool>,
     fling: Cell<(u32, f64)>,
+    /// Parts of a zoom step that are not a whole one yet.
+    steps: Cell<f64>,
     /// The folder that files are held over, and the clock that opens it.
     held: RefCell<Option<(usize, glib::SourceId)>>,
     /// How fast to scroll while files are held at an edge.
@@ -701,7 +703,7 @@ impl View {
         area.add_events(gdk::EventMask::ALL_EVENTS_MASK & !gdk::EventMask::POINTER_MOTION_HINT_MASK);
         let overlay = gtk::Overlay::new();
         overlay.add(&area);
-        let view = Rc::new(View { next_groups: RefCell::default(),
+        let view = Rc::new(View { next_groups: RefCell::default(), steps: Cell::default(),
             area, overlay, list: RefCell::default(), handler: RefCell::default(), editor: RefCell::default(),
             glide: RefCell::default(), ticking: Cell::new(false), fling: Cell::default(), held: RefCell::default(), edge: Cell::new(0.0),
         });
@@ -738,6 +740,7 @@ impl View {
         area.connect_motion_notify_event(clone!(@weak v => @default-return GO, move |_, e| { v.moved(e); GO }));
         area.connect_button_release_event(clone!(@weak v => @default-return GO, move |_, e| { v.released(e); GO }));
         area.connect_scroll_event(clone!(@weak v => @default-return GO, move |_, e| { v.scrolled(e); Propagation::Stop }));
+        crate::zoom::on_pinch(area, clone!(@weak v => move |by, _| v.grow(by.ln() / 0.12)));
         area.connect_leave_notify_event(clone!(@weak v => @default-return GO, move |a, _| {
             let mut l = v.list.borrow_mut();
             (l.hover, l.near_bar) = (None, false);
@@ -1084,6 +1087,13 @@ impl View {
 
     // --- Scrolling --------------------------------------------------------
 
+    /// Collects parts of zoom steps, and does the whole ones.
+    fn grow(&self, by: f64) {
+        let sum = if self.steps.get() * by < 0.0 { by } else { self.steps.get() + by };
+        self.steps.set(sum.fract());
+        if sum.abs() >= 1.0 { self.emit(Event::Size(sum.trunc() as i32)) }
+    }
+
     fn scrolled(self: &Rc<Self>, e: &gdk::EventScroll) {
         let (dx, dy) = e.delta();
         let by = match e.direction() {
@@ -1092,10 +1102,8 @@ impl View {
             _ => if dy.abs() >= dx.abs() { dy } else { dx },
         };
         if e.state().contains(Mods::CONTROL_MASK) {
-            if by != 0.0 {
-                self.emit(Event::Size(if by > 0.0 { -1 } else { 1 }));
-            }
-            return;
+            // Touchpads send many small parts of a step.
+            return self.grow(-by);
         }
         self.close_editor();
         let touch = e.device().is_some_and(|d| matches!(d.source(), gdk::InputSource::Touchpad | gdk::InputSource::Touchscreen));

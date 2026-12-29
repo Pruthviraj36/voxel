@@ -66,6 +66,11 @@ fn decode(data: &[u8]) -> Option<Pixels> {
     from_pixbuf(&loader.pixbuf()?)
 }
 
+/// The longer side of a picture in its file, in pixels.
+pub fn long_side(path: &Path) -> Option<f64> {
+    Pixbuf::file_info(path).map(|(_, w, h)| f64::from(w.max(h)))
+}
+
 fn image(path: &Path, side: i32) -> Option<Pixels> {
     let known = Pixbuf::file_info(path);
     let small = known.as_ref().is_some_and(|(_, w, h)| *w <= side && *h <= side);

@@ -9,6 +9,7 @@ use crate::ops::{base, check_name, is_tree, parent, shown};
 use crate::theme::*;
 use crate::thumbs;
 use crate::view::View;
+use crate::zoom::{Lens, STEP};
 use crate::widgets::*;
 use crate::window::Window;
 use gtk::glib::{self, clone, Propagation};
@@ -708,6 +709,27 @@ pub fn quick_look(over: &gtk::Window, view: &Rc<View>) -> bool {
     screen.set_size_request(W, H);
     stack.add_named(&screen, "movie");
     d.body.add(&stack);
+    // The zoom buttons for pictures and text.
+    let zoom_bar = row(6);
+    zoom_bar.set_halign(gtk::Align::Center);
+    zoom_bar.set_no_show_all(true);
+    let percent = label("", "soft");
+    percent.set_width_chars(6);
+    percent.set_xalign(0.5);
+    let zoom_button = |text: &str, tip: &str| {
+        let b = gtk::Button::with_label(text);
+        b.set_can_focus(false);
+        b.set_tooltip_text(Some(tip));
+        b.set_size_request(34, -1);
+        b
+    };
+    let (less, more) = (zoom_button("−", "Zoom out (-)"), zoom_button("+", "Zoom in (+)"));
+    let (fit, full) = (zoom_button("Fit", "Show everything (0)"), zoom_button("Actual Size", "One pixel of the picture is one pixel of the screen (1)"));
+    for w in [less.upcast_ref::<gtk::Widget>(), percent.upcast_ref(), more.upcast_ref(), fit.upcast_ref(), full.upcast_ref()] {
+        w.show();
+        zoom_bar.add(w);
+    }
+    d.body.add(&zoom_bar);
     // The controls for music and videos.
     let (controls, pause, bar, clock, mute) = (row(8), gtk::Button::with_label("Pause"), gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 1.0, 0.01), label("", "soft"), gtk::ToggleButton::with_label("Mute"));
     bar.set_draw_value(false);
@@ -751,27 +773,152 @@ pub fn quick_look(over: &gtk::Window, view: &Rc<View>) -> bool {
     }));
     type Now = (Option<Arc<Entry>>, Option<gtk::cairo::ImageSurface>);
     let now: Rc<RefCell<Now>> = Rc::default();
-    area.connect_draw(clone!(@strong now => move |a, cr| {
+    let lens: Rc<Cell<Option<Lens>>> = Rc::default();
+    let sharp = Rc::new(Cell::new(false)); // Whether the large version was asked for.
+    let letters = Rc::new(Cell::new(1.0f64));
+    // Shows the current zoom, on the picture or on the text.
+    let refresh = Rc::new(clone!(@weak area, @weak page, @weak stack, @weak percent, @weak zoom_bar, @weak full, @strong lens, @strong letters => move || {
+        let text = stack.visible_child_name().is_some_and(|n| n == "text");
+        let seen = lens.get().filter(|_| stack.visible_child_name().is_some_and(|n| n == "picture"));
+        zoom_bar.set_visible(text || seen.is_some());
+        full.set_visible(seen.is_some_and(|l| l.full.is_some()));
+        if let Some(l) = seen { percent.set_text(&l.percent()) }
+        if text {
+            percent.set_text(&format!("{:.0}%", letters.get() * 100.0));
+            if let Some(b) = page.buffer() {
+                let Some(table) = b.tag_table() else { return };
+                let tag = table.lookup("zoom").unwrap_or_else(|| {
+                    let tag = gtk::TextTag::new(Some("zoom"));
+                    table.add(&tag);
+                    tag
+                });
+                tag.set_scale(letters.get());
+                b.apply_tag(&tag, &b.start_iter(), &b.end_iter());
+            }
+        }
+        if let Some(w) = area.window() {
+            let hand = seen.is_some_and(|l| l.zoomed());
+            w.set_cursor(gdk::Cursor::from_name(&w.display(), if hand { "grab" } else { "default" }).as_ref());
+        }
+        area.queue_draw();
+    }));
+    // Loads the picture again with all its details, once somebody looks closer.
+    let sharpen = Rc::new(clone!(@weak area, @strong now, @strong lens, @strong sharp => move || {
+        let Some(e) = now.borrow().0.clone() else { return };
+        if sharp.get() || !lens.get().is_some_and(|l| l.zoomed()) || !matches!(e.kind, "image" | "object" | "font") { return }
+        sharp.set(true);
+        let file = e.clone();
+        let side = if e.kind == "image" { 6000 } else { 4000 };
+        background(move || thumbs::make(&file.path, file.kind, file.mtime, side), clone!(@weak area, @strong now => move |made| {
+            let mut now = now.borrow_mut();
+            let Some(image) = made.flatten().and_then(thumbs::surface) else { return };
+            if now.0.as_ref().is_some_and(|n| Arc::ptr_eq(n, &e)) {
+                now.1 = Some(image);
+                area.queue_draw();
+            }
+        }));
+    }));
+    // The one way to zoom: by a factor, around a point.
+    let zoom = Rc::new(clone!(@weak stack, @strong lens, @strong letters, @strong refresh, @strong sharpen => move |by: f64, spot: Option<(f64, f64)>| {
+        if stack.visible_child_name().is_some_and(|n| n == "text") {
+            letters.set((letters.get() * by).clamp(0.5, 6.0));
+        } else if let Some(mut l) = lens.get() {
+            l.zoom(by, spot);
+            lens.set(Some(l));
+            sharpen();
+        }
+        refresh();
+    }));
+    // The whole picture, or its real size.
+    let zoom_to = Rc::new(clone!(@strong lens, @strong letters, @strong zoom => move |real: bool, spot: Option<(f64, f64)>| {
+        let now = lens.get().map_or(1.0, |l| l.scale);
+        letters.set(1.0);
+        zoom(if real { lens.get().and_then(|l| l.full).unwrap_or(1.0) } else { 1.0 } / now, spot);
+    }));
+    less.connect_clicked(clone!(@strong zoom => move |_| zoom(1.0 / STEP, None)));
+    more.connect_clicked(clone!(@strong zoom => move |_| zoom(STEP, None)));
+    fit.connect_clicked(clone!(@strong zoom_to => move |_| zoom_to(false, None)));
+    full.connect_clicked(clone!(@strong zoom_to => move |_| zoom_to(true, None)));
+    crate::zoom::on_pinch(&area, clone!(@strong zoom => move |by, spot| zoom(by, spot)));
+    crate::zoom::on_pinch(&page, clone!(@strong zoom => move |by, _| zoom(by, None)));
+    area.add_events(gdk::EventMask::SCROLL_MASK | gdk::EventMask::SMOOTH_SCROLL_MASK | gdk::EventMask::BUTTON_PRESS_MASK
+        | gdk::EventMask::BUTTON_RELEASE_MASK | gdk::EventMask::BUTTON1_MOTION_MASK);
+    let pan = Rc::new(clone!(@weak area, @strong lens => move |x: f64, y: f64| if let Some(mut l) = lens.get() {
+        l.pan(x, y);
+        lens.set(Some(l));
+        area.queue_draw();
+    }));
+    let wheel = |e: &gdk::EventScroll| match e.direction() {
+        gdk::ScrollDirection::Up => (0.0, -1.0),
+        gdk::ScrollDirection::Down => (0.0, 1.0),
+        gdk::ScrollDirection::Left => (-1.0, 0.0),
+        gdk::ScrollDirection::Right => (1.0, 0.0),
+        _ => e.delta(),
+    };
+    area.connect_scroll_event(clone!(@strong zoom, @strong pan => move |_, e| {
+        let (dx, dy) = wheel(e);
+        let touch = e.device().is_some_and(|d| matches!(d.source(), gdk::InputSource::Touchpad | gdk::InputSource::Touchscreen));
+        // Two fingers move the picture, as they do in lists. A wheel zooms.
+        if touch && !e.state().contains(gdk::ModifierType::CONTROL_MASK) { pan(-dx * 28.0, -dy * 28.0) } else { zoom(STEP.powf(-dy), Some(e.position())) }
+        Propagation::Stop
+    }));
+    page.add_events(gdk::EventMask::SCROLL_MASK | gdk::EventMask::SMOOTH_SCROLL_MASK);
+    page.connect_scroll_event(clone!(@strong zoom => move |_, e| {
+        if !e.state().contains(gdk::ModifierType::CONTROL_MASK) { return Propagation::Proceed }
+        zoom(STEP.powf(-wheel(e).1), None);
+        Propagation::Stop
+    }));
+    let held: Rc<Cell<Option<(f64, f64)>>> = Rc::default();
+    area.connect_button_press_event(clone!(@strong held, @strong lens, @strong zoom, @strong zoom_to => move |_, e| {
+        if e.button() != 1 { return Propagation::Proceed }
+        if e.event_type() == gdk::EventType::DoubleButtonPress {
+            held.set(None);
+            // Drawings and small pictures have no larger real size, so they become three times as large.
+            if let Some(l) = lens.get() {
+                if l.zoomed() { zoom_to(false, None) } else if l.full.is_some_and(|f| f > 1.05) { zoom_to(true, Some(e.position())) } else { zoom(3.0, Some(e.position())) }
+            }
+        } else {
+            held.set(Some(e.position()));
+        }
+        Propagation::Stop
+    }));
+    area.connect_motion_notify_event(clone!(@strong held, @strong pan => move |_, e| {
+        let (x, y) = e.position();
+        if let Some(from) = held.get() {
+            held.set(Some((x, y)));
+            pan(x - from.0, y - from.1);
+        }
+        Propagation::Stop
+    }));
+    area.connect_button_release_event(clone!(@strong held => move |_, _| { held.set(None); Propagation::Stop }));
+    area.connect_draw(clone!(@strong now, @strong lens => move |a, cr| {
         let all = rect(0.0, 0.0, f64::from(a.allocated_width()), f64::from(a.allocated_height()));
         let (cx, cy) = all.mid();
         match &*now.borrow() {
             (_, Some(image)) => {
-                let (w, h) = (f64::from(image.width()), f64::from(image.height()));
-                let k = (all.w / w).min(all.h / h).min(1.0 / f64::from(a.scale_factor()));
-                crate::view::picture(cr, image, rect(cx - w * k / 2.0, cy - h * k / 2.0, w * k, h * k), 1.0);
+                let Some(to) = lens.get().map(|l| l.place()) else { return Propagation::Proceed };
+                let k = to.w / f64::from(image.width());
+                cr.translate(to.x, to.y);
+                cr.scale(k, to.h / f64::from(image.height()));
+                let _ = cr.set_source_surface(image, 0.0, 0.0);
+                // From far in, single pixels should be clear squares.
+                if k * f64::from(a.scale_factor()) >= 3.0 { cr.source().set_filter(gtk::cairo::Filter::Nearest) }
+                let _ = cr.paint();
             }
             (Some(e), _) => crate::view::big_icon(cr, e, rect(cx - 80.0, cy - 80.0, 160.0, 160.0), if e.is_dir { FOLDER } else { ITEM }, 1.0, None),
             _ => {}
         }
         Propagation::Proceed
     }));
-    let show = Rc::new(clone!(@weak view, @weak area, @strong now, @strong player => move || {
+    let show = Rc::new(clone!(@weak view, @weak area, @strong now, @strong player, @strong lens, @strong refresh => move || {
         let Some(e) = view.current() else { return };
         player.take();
         controls.hide();
         screen.foreach(|w| screen.remove(w));
         name.set_text(&if e.is_dir { e.name.clone() } else { format!("{}   {}", e.name, format_size(e.size)) });
         now.replace((Some(e.clone()), None));
+        lens.set(None);
+        sharp.set(false);
         area.queue_draw();
         let text = read_text(&e);
         stack.set_visible_child_name(if text.is_some() { "text" } else { "picture" });
@@ -795,21 +942,35 @@ pub fn quick_look(over: &gtk::Window, view: &Rc<View>) -> bool {
         } else if thumbs::has_preview(&e) {
             let side = W * area.scale_factor();
             let file = e.clone();
-            let work = move || thumbs::make(&file.path, file.kind, file.mtime, side);
-            background(work, clone!(@weak area, @strong now => move |made| {
-                let mut now = now.borrow_mut();
-                if now.0.as_ref().is_some_and(|n| Arc::ptr_eq(n, &e)) {
-                    now.1 = made.flatten().and_then(thumbs::surface);
-                    area.queue_draw();
-                }
+            let work = move || {
+                let long = if file.kind == "image" { thumbs::long_side(&file.path) } else { None };
+                (thumbs::make(&file.path, file.kind, file.mtime, side), long)
+            };
+            background(work, clone!(@weak area, @strong now, @strong lens, @strong refresh => move |made| {
+                if !now.borrow().0.as_ref().is_some_and(|n| Arc::ptr_eq(n, &e)) { return }
+                let Some((made, long)) = made else { return };
+                let image = made.and_then(thumbs::surface);
+                lens.set(image.as_ref().map(|i| Lens::new((f64::from(i.width()), f64::from(i.height())), long, (f64::from(W), f64::from(H)), f64::from(area.scale_factor()))));
+                now.borrow_mut().1 = image;
+                refresh();
             }));
         }
+        refresh();
     }));
     d.window.show_all();
     show();
     d.window.connect_key_press_event(clone!(@weak view, @strong show => @default-return Propagation::Proceed, move |w, e| {
         use gdk::keys::constants as k;
+        let far = e.state().contains(gdk::ModifierType::SHIFT_MASK) && lens.get().is_some_and(|l| l.zoomed());
         match e.keyval() {
+            k::plus | k::equal | k::KP_Add => zoom(STEP, None),
+            k::minus | k::KP_Subtract => zoom(1.0 / STEP, None),
+            k::_0 | k::KP_0 => zoom_to(false, None),
+            k::_1 | k::KP_1 => zoom_to(true, None),
+            k::Left if far => pan(80.0, 0.0),
+            k::Right if far => pan(-80.0, 0.0),
+            k::Up if far => pan(0.0, 80.0),
+            k::Down if far => pan(0.0, -80.0),
             k::space => w.response(ResponseType::Cancel),
             k::Return | k::KP_Enter => w.response(ResponseType::Other(0)),
             key => if view.key(key, gdk::ModifierType::empty()) { show() } else { return Propagation::Proceed },
@@ -823,7 +984,7 @@ pub fn quick_look(over: &gtk::Window, view: &Rc<View>) -> bool {
 }
 
 const SHORTCUTS: &str = "Enter\tOpen
-Space\tPreview
+Space\tPreview (+ and - zoom, 0 fits, 1 is the actual size)
 Backspace, Alt+Up\tParent folder
 Alt+Left, Alt+Right\tBack, forward
 Alt+Home\tHome folder
@@ -849,7 +1010,7 @@ Ctrl+Tab, Alt+1 to Alt+9\tNext tab, a certain tab
 Ctrl+Shift+T\tReopen the closed tab
 Ctrl+N\tNew window
 Ctrl+1, Ctrl+2, Ctrl+3\tList, columns, thumbnails
-Ctrl+Plus, Ctrl+Minus, Ctrl+0\tItem size, normal size
+Ctrl+Plus, Ctrl+Minus, Ctrl+0\tItem size, normal size (or Ctrl and the wheel)
 H, Ctrl+H\tShow hidden files
 Ctrl+D\tBookmark this folder
 Ctrl+B\tStar or unstar

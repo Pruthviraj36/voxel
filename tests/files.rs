@@ -949,3 +949,37 @@ fn faces_follow_their_folders() {
     assert!(s.moved(Path::new("/x"), Path::new("/y")));
     assert_eq!(State::parse(&serde_json::to_string(&s).unwrap()).faces["/y/a"].icon, "home");
 }
+
+#[test]
+fn zoom_keeps_the_spot() {
+    use voxel::zoom::Lens;
+    // A photo of 3000 x 2000 in a window of 760 x 480: the height decides, so it is 720 wide.
+    let new = || Lens::new((760.0, 506.7), Some(3000.0), (760.0, 480.0), 1.0);
+    let mut l = new();
+    assert_eq!((l.scale, l.zoomed(), l.percent().as_str()), (1.0, false, "24%"));
+    // What is under the mouse stays there.
+    let spot = (500.0, 300.0);
+    let under = |l: &Lens| { let p = l.place(); ((spot.0 - p.x) / p.w, (spot.1 - p.y) / p.h) };
+    let before = under(&l);
+    l.zoom(4.0, Some(spot));
+    let after = under(&l);
+    assert!((before.0 - after.0).abs() < 1e-9 && (before.1 - after.1).abs() < 1e-9, "{before:?} {after:?}");
+    // No border shows, however far it is moved.
+    for (x, y) in [(9e9, 9e9), (-9e9, -9e9)] {
+        l.pan(x, y);
+        let p = l.place();
+        assert!(p.x <= 1e-6 && p.y <= 1e-6 && p.right() >= 760.0 - 1e-6 && p.bottom() >= 480.0 - 1e-6, "{p:?}");
+    }
+    // The real size, the limits, and the way back.
+    l.zoom(l.full.unwrap() / l.scale, None);
+    assert_eq!((l.percent().as_str(), l.place().w.round()), ("100%", 3000.0));
+    l.zoom(1e9, None);
+    assert_eq!(l.percent(), "1600%");
+    l.zoom(1e-9, Some(spot));
+    let (p, q) = (l.place(), new().place());
+    assert!(!l.zoomed() && (p.x - q.x).abs() < 1e-9 && (p.y - q.y).abs() < 1e-9);
+    // Small pictures start at their real size, also on dense screens. Drawings have no real size.
+    let small = Lens::new((100.0, 50.0), Some(100.0), (760.0, 480.0), 2.0);
+    assert_eq!((small.percent().as_str(), small.place().w), ("100%", 50.0));
+    assert_eq!(Lens::new((760.0, 760.0), None, (760.0, 480.0), 1.0).percent(), "100%");
+}

@@ -29,6 +29,7 @@ pub mod unfinished;
 pub mod view;
 pub mod widgets;
 pub mod window;
+pub mod zoom;
 
 use gtk::glib;
 
