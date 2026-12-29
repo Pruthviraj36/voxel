@@ -1,0 +1,49 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: Voxel
+Source: https://github.com/Pruthviraj36/voxel
+
+Files: *
+Copyright: 2026 Voxel authors
+License: GPL-3.0-or-later
+ On Debian systems, the full text is in /usr/share/common-licenses/GPL-3.
+
+Files: assets/icons/*
+Copyright: Blender Authors
+Comment: From the user interface of Blender. In file_blend.svg and file_backup.svg,
+ the Blender logo was replaced with a drawing by the Voxel authors in December 2026.
+License: GPL-2.0-or-later
+ On Debian systems, the full text is in /usr/share/common-licenses/GPL-2.
+
+Files: assets/icons/bar_* assets/icons/scene.svg assets/icons/file_script.svg
+Copyright: 2026 Voxel authors
+License: GPL-3.0-or-later
+ On Debian systems, the full text is in /usr/share/common-licenses/GPL-3.
+
+Files: assets/Inter.ttf
+Copyright: The Inter Project Authors (https://github.com/rsms/inter)
+License: OFL-1.1
+ The full text is in OFL-1.1.txt in this folder.
+
+Files: usr/bin/voxel (its parts kamadak-exif and mutate_once)
+Copyright: 2016-2023 KAMADA Ken'ichi
+License: BSD-2-Clause
+ Redistribution and use in source and binary forms, with or without
+ modification, are permitted provided that the following conditions
+ are met:
+ 1. Redistributions of source code must retain the above copyright
+    notice, this list of conditions and the following disclaimer.
+ 2. Redistributions in binary form must reproduce the above copyright
+    notice, this list of conditions and the following disclaimer in the
+    documentation and/or other materials provided with the distribution.
+ .
+ THIS SOFTWARE IS PROVIDED BY THE AUTHOR AND CONTRIBUTORS ``AS IS'' AND
+ ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+ IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHOR OR CONTRIBUTORS BE LIABLE
+ FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+ DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+ OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+ HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+ LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+ OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+ SUCH DAMAGE.

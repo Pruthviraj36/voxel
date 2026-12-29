@@ -1,0 +1,95 @@
+* { font-family: "Inter", sans-serif; font-size: 12px; -gtk-icon-shadow: none; text-shadow: none; }
+window, dialog { background-color: @bg; color: @fg; }
+window.csd { border-radius: 10px; }
+decoration { border-radius: 10px; box-shadow: 0 4px 14px rgba(0,0,0,.45), 0 0 0 1px @edge; }
+.maximized decoration, .fullscreen decoration, .tiled decoration { border-radius: 0; box-shadow: none; }
+.titlebar { min-height: 0; padding: 0; border: none; box-shadow: none; background: @bg; border-radius: 10px 10px 0 0; }
+.maximized .titlebar, .tiled .titlebar { border-radius: 0; }
+.bar { padding: 8px 10px 5px; }
+.bar entry { min-height: 28px; border-radius: 8px; }
+.controls { margin-left: 8px; }
+.controls button { min-width: 22px; min-height: 22px; padding: 0; border-radius: 11px; background: alpha(@ink, 0.08);
+    border: none; transition: background-color 120ms; }
+.controls button:hover { background: alpha(@ink, 0.18); }
+.controls button:last-child:hover { background: #d0453e; }
+box.titlebar.title { min-height: 0; padding: 12px 16px 8px; background: @bg; border: none; box-shadow: none;
+    border-radius: 10px 10px 0 0; }
+scrolledwindow, viewport, stack { background: transparent; border: none; }
+label.soft { color: @soft; }
+label.bold { font-weight: bold; }
+label.error { color: @bad; }
+label.keys { color: @dim; margin-left: 24px; }
+
+button { background: @button; color: @fg; border: 1px solid @line; border-radius: 4px; box-shadow: none;
+    padding: 3px 8px; min-height: 18px; min-width: 16px; transition: none; outline: none; }
+button:hover { background: @button_hot; }
+button:active, button.on, button.primary { background: @accent; border-color: @accent; color: #fff; }
+button.primary:hover, button.on:hover { background: @accent_hot; }
+button:focus { border-color: @ring; }
+button:disabled { opacity: .45; background: @button; border-color: @line; color: @fg; }
+button.tool { padding: 0; min-width: 30px; min-height: 30px; border: none; border-radius: 8px; background: transparent;
+    color: @tool; transition: background-color 120ms, color 120ms; }
+button.tool:hover { background: alpha(@ink, 0.09); color: @ink; }
+button.tool:active { background: alpha(@ink, 0.16); color: @ink; }
+button.tool:focus { box-shadow: inset 0 0 0 1px @ring; }
+button.tool:disabled { opacity: 1; background: transparent; color: @off; }
+button.tool.on { background: rgba(86,140,224,.24); color: @chosen; }
+button.tool.on:hover { background: rgba(86,140,224,.36); color: @chosen_hot; }
+button.tool.drop { min-width: 18px; color: @small; }
+button.tool.drop:hover { color: @ink; }
+button.tool.drop.on { color: @chosen; }
+.track { background: @track; border-radius: 9px; padding: 2px; }
+.track button.tool { min-width: 30px; min-height: 26px; border-radius: 7px; }
+.track button.tool.on { background: @accent; color: #fff; }
+.track button.tool.on:hover { background: @accent_hot; }
+button.flat { background: transparent; border-color: transparent; padding: 0; min-width: 20px; min-height: 20px; }
+button.flat:hover { background: @button; }
+.linked > button { border-radius: 0; }
+.linked > button:first-child { border-radius: 4px 0 0 4px; }
+.linked > button:last-child { border-radius: 0 4px 4px 0; }
+
+entry { background: @field; color: @fg; border: 1px solid @line; border-radius: 4px; box-shadow: none;
+    min-height: 24px; padding: 0 6px; caret-color: @ink; }
+entry:focus { background: @field_on; border-color: @accent; box-shadow: none; }
+entry selection, label selection { background: @accent; color: #fff; }
+entry image { color: @soft; -gtk-icon-style: symbolic; }
+entry.rename { min-height: 18px; }
+
+.card { background: @card; border: 1px solid @edge; border-radius: 6px; }
+.card .heading { font-weight: bold; }
+
+menu, popover.background, .context-menu { background: @menu; color: @menu_text; border: 1px solid @menu_line;
+    border-radius: 6px; padding: 4px; box-shadow: 0 3px 10px rgba(0,0,0,.4); }
+menuitem { padding: 4px 8px; border-radius: 4px; min-height: 16px; }
+menuitem:hover { background: @accent; color: #fff; }
+menuitem:hover label.keys { color: #dfe8f7; }
+menuitem:disabled { opacity: .45; }
+menu separator { background: @menu_line; min-height: 1px; margin: 4px 6px; }
+popover.background { padding: 12px; }
+
+check { min-width: 14px; min-height: 14px; background: @button; border: 1px solid @line; border-radius: 3px;
+    box-shadow: none; margin-right: 6px; }
+check:checked { background: @accent; border-color: @accent; color: #fff; }
+checkbutton:focus check { border-color: @ring; }
+
+.view, textview text, treeview.view { background: @field; color: @item; }
+textview { font-family: monospace; }
+.view:selected, treeview.view:selected, list row:selected { background: @accent; color: #fff; }
+.boxed { border: 1px solid @line; border-radius: 4px; background: @field; }
+list { background: @field; }
+list row { padding: 4px 6px; }
+list row:hover { background: @row_hot; }
+scrollbar { background: transparent; border: none; }
+scrollbar slider { background: @slider; min-width: 4px; min-height: 24px; border-radius: 3px; border: 2px solid transparent; }
+paned > separator { background: @gap; min-width: 3px; min-height: 3px; background-image: none; }
+paned > separator:hover { background: @accent; }
+.toast { background: @menu; border: 1px solid @edge; border-radius: 6px; padding: 4px 6px 4px 10px; }
+.toast.bad { background: #7a2626; }
+.toast.bad label { color: #ffffff; }
+.toast.bad button label { color: @fg; }
+tooltip, tooltip.background { background: #1d1d1d; color: #d9d9d9; border-radius: 4px; padding: 4px; }
+treeview.view header button { background: @head; color: @fg; border: none; border-radius: 0; padding: 4px 6px; font-weight: normal; }
+treeview.view:hover { background: @table_hot; }
+treeview.view:selected:hover { background: @accent; }
+.terminal { background: @field; padding: 4px 0 4px 6px; }
+.admin { background: #7a2626; color: #ffffff; padding: 4px 12px; }

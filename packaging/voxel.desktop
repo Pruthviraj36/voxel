@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Voxel
+GenericName=File Manager
+Comment=Browse and manage files
+Exec=voxel %u
+Icon=voxel
+Terminal=false
+StartupNotify=true
+Categories=System;FileTools;FileManager;GTK;
+Keywords=files;folders;explorer;manager;
+MimeType=inode/directory;
+StartupWMClass=voxel
